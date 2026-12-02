@@ -1,4 +1,5 @@
 // Finalises the client's selection and records a snapshot for the photographer.
+// Clients may resubmit after making changes; each submission is kept in history.
 
 const { hasRole, send, readJson, loadData, saveData, sanitizeSelection, publicState, handle } = require("./_lib");
 
@@ -8,10 +9,6 @@ module.exports = (req, res) =>
     if (!hasRole(req, "client")) return send(res, 401, { error: "Password required." });
 
     const data = await loadData();
-    if (data.status === "submitted") {
-      return send(res, 409, { error: "This selection has already been submitted.", state: publicState(data) });
-    }
-
     const selection = sanitizeSelection(await readJson(req));
     if (!selection.selected.length) return send(res, 400, { error: "Please select at least one photo." });
 

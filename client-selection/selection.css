@@ -164,6 +164,10 @@ html {
   margin: 0;
 }
 
+.cs-notice.is-changed {
+  border-color: var(--accent);
+}
+
 /* Photo grid */
 .cs-grid {
   display: grid;
@@ -295,16 +299,6 @@ html {
 .cs-note .cs-textarea {
   font-size: 0.88rem;
   padding: 0.55rem 0.65rem;
-}
-
-.cs-card.is-locked .cs-check,
-.cs-card.is-locked .cs-select-text {
-  cursor: default;
-}
-
-.cs-card.is-locked:not(.is-selected) .cs-check,
-.cs-card.is-locked:not(.is-selected) .cs-select-text {
-  display: none;
 }
 
 /* General comments */

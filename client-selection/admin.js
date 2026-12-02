@@ -63,15 +63,13 @@
   function render() {
     const submitted = data.status === "submitted";
     const status = $("cs-status");
-    status.textContent = submitted ? "Submitted" : "In progress";
+    status.textContent = submitted ? "Submitted" : data.submittedAt ? "Changed after submission" : "In progress";
     status.classList.toggle("is-submitted", submitted);
 
     $("cs-selected-count").textContent = `${data.selected.length} of ${photos.length}`;
     $("cs-submitted-at").textContent = formatDate(data.submittedAt);
     $("cs-updated-at").textContent = formatDate(data.updatedAt);
     $("cs-comment").textContent = data.comment || "—";
-    $("cs-reopen").hidden = !submitted;
-
     const selectedList = $("cs-selected-list");
     selectedList.innerHTML = "";
     data.selected.forEach((name) => selectedList.appendChild(row(name, data.notes[name])));
@@ -161,17 +159,6 @@
 
   $("cs-json").addEventListener("click", () => {
     download(JSON.stringify(data, null, 2), `client-selection-${stamp()}.json`, "application/json");
-  });
-
-  $("cs-reopen").addEventListener("click", async () => {
-    if (!window.confirm("Unlock the selection so the client can make changes and submit again?")) return;
-    try {
-      data = await api("admin", { method: "POST", body: JSON.stringify({ action: "reopen" }) });
-      render();
-      message("Selection reopened. The client can now edit and resubmit.");
-    } catch (err) {
-      message(err.message);
-    }
   });
 
   $("cs-logout").addEventListener("click", async () => {

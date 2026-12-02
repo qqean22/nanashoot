@@ -13,7 +13,8 @@
     loginError: $("cs-login-error"),
     app: $("cs-app"),
     submitted: $("cs-submitted"),
-    submittedDate: $("cs-submitted-date"),
+    submittedTitle: $("cs-submitted-title"),
+    submittedText: $("cs-submitted-text"),
     count: $("cs-count"),
     grid: $("cs-grid"),
     empty: $("cs-empty"),
@@ -29,7 +30,8 @@
   let photos = [];
   const selected = new Set();
   const notes = {};
-  let locked = false;
+  let status = "draft";
+  let submittedAt = null;
   let filter = "all";
   let saveTimer = null;
   let saving = false;
@@ -122,13 +124,16 @@
     Object.keys(notes).forEach((k) => delete notes[k]);
     Object.assign(notes, state.notes || {});
     els.comment.value = state.comment || "";
-    locked = state.status === "submitted";
-    if (locked && state.submittedAt) {
-      els.submittedDate.textContent = `on ${new Date(state.submittedAt).toLocaleString(undefined, {
-        dateStyle: "long",
-        timeStyle: "short"
-      })}`;
-    }
+    applyStatus(state);
+  }
+
+  function applyStatus(state) {
+    status = state.status;
+    submittedAt = state.submittedAt || null;
+  }
+
+  function formatDate(iso) {
+    return new Date(iso).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
   }
 
   // ---------- Rendering ----------
@@ -189,25 +194,20 @@
     const noteOpen = !card.querySelector(".cs-note").hidden;
 
     card.classList.toggle("is-selected", isSelected);
-    card.classList.toggle("is-locked", locked);
 
     const check = card.querySelector(".cs-check");
     check.setAttribute("aria-pressed", String(isSelected));
     check.setAttribute("aria-label", `${isSelected ? "Deselect" : "Select"} ${name}`);
-    check.disabled = locked;
 
     const selectText = card.querySelector(".cs-select-text");
     selectText.textContent = isSelected ? "Selected" : "Select";
     selectText.setAttribute("aria-pressed", String(isSelected));
-    selectText.disabled = locked;
 
     const noteToggle = card.querySelector(".cs-note-toggle");
     noteToggle.textContent = noteOpen ? "Hide note" : hasNote ? "View note" : "Add note";
     noteToggle.classList.toggle("has-note", hasNote && !noteOpen);
     noteToggle.setAttribute("aria-expanded", String(noteOpen));
-    noteToggle.hidden = locked && !hasNote;
 
-    card.querySelector("textarea").readOnly = locked;
     card.hidden = !matchesFilter(name);
   }
 
@@ -223,10 +223,7 @@
     const count = selected.size;
     els.count.textContent = `${photos.length} ${photos.length === 1 ? "photo" : "photos"}`;
     els.barCount.textContent = `${count} of ${photos.length} selected`;
-    els.submitted.hidden = !locked;
-    els.comment.readOnly = locked;
-    els.submit.hidden = locked;
-    els.submit.disabled = count === 0;
+    renderStatus();
 
     const visible = els.grid.querySelectorAll(".cs-card:not([hidden])").length;
     els.empty.hidden = visible > 0;
@@ -238,8 +235,28 @@
       btn.setAttribute("aria-pressed", String(btn.dataset.filter === filter));
     });
 
-    if (locked) setSaveStatus("Submitted — view only");
     renderLightbox();
+  }
+
+  function renderStatus() {
+    const isSubmitted = status === "submitted";
+    const changedSince = !isSubmitted && Boolean(submittedAt);
+
+    els.submitted.hidden = !submittedAt;
+    els.submitted.classList.toggle("is-changed", changedSince);
+    if (submittedAt) {
+      els.submittedTitle.textContent = changedSince ? "Changes not yet submitted" : "Selection submitted";
+      els.submittedText.textContent = changedSince
+        ? `You've changed your selection since submitting on ${formatDate(submittedAt)}. ` +
+          "Submit again so we receive the latest version."
+        : `Thank you. Your selection was submitted on ${formatDate(submittedAt)}. ` +
+          "You can still select, deselect or add notes and submit again.";
+    }
+
+    if (!els.submit.dataset.busy) {
+      els.submit.textContent = isSubmitted ? "Submitted" : submittedAt ? "Resubmit selection" : "Submit selection";
+      els.submit.disabled = isSubmitted || selected.size === 0;
+    }
   }
 
   // ---------- Saving ----------
@@ -250,8 +267,11 @@
   }
 
   function scheduleSave() {
-    if (locked) return;
     dirty = true;
+    if (status === "submitted") {
+      status = "draft";
+      renderStatus();
+    }
     setSaveStatus("Saving…");
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, SAVE_DELAY);
@@ -259,7 +279,7 @@
 
   async function save() {
     clearTimeout(saveTimer);
-    if (!dirty || locked) return;
+    if (!dirty) return;
     if (saving) {
       saveTimer = setTimeout(save, SAVE_DELAY);
       return;
@@ -267,16 +287,15 @@
     saving = true;
     dirty = false;
     try {
-      await api("state", { method: "PUT", body: payload() });
-      if (!dirty) setSaveStatus("All changes saved");
+      const state = await api("state", { method: "PUT", body: payload() });
+      if (!dirty) {
+        applyStatus(state);
+        renderStatus();
+        setSaveStatus("All changes saved");
+      }
     } catch (err) {
       dirty = true;
-      if (err.status === 409 && err.data && err.data.state) {
-        applyState(err.data.state);
-        dirty = false;
-        renderGrid();
-        render();
-      } else if (err.status === 401) {
+      if (err.status === 401) {
         setSaveStatus("Your session expired. Please reload the page.", true);
       } else {
         setSaveStatus(`Not saved: ${err.message}. Retrying…`, true);
@@ -288,7 +307,7 @@
   }
 
   window.addEventListener("beforeunload", (e) => {
-    if (!dirty || locked) return;
+    if (!dirty) return;
     fetch(`${API}/state`, {
       method: "PUT",
       credentials: "same-origin",
@@ -307,7 +326,6 @@
   // ---------- Interactions ----------
 
   function toggleSelected(name) {
-    if (locked) return;
     if (selected.has(name)) selected.delete(name);
     else selected.add(name);
     render();
@@ -327,7 +345,7 @@
       const note = card.querySelector(".cs-note");
       note.hidden = !note.hidden;
       renderCard(card);
-      if (!note.hidden && !locked) card.querySelector("textarea").focus();
+      if (!note.hidden) card.querySelector("textarea").focus();
     }
   });
 
@@ -358,9 +376,11 @@
   // ---------- Submit ----------
 
   els.submit.addEventListener("click", () => {
-    if (!selected.size || locked) return;
+    if (!selected.size || status === "submitted") return;
     const n = selected.size;
-    els.confirmText.textContent = `You're about to submit ${n} ${n === 1 ? "photo" : "photos"} for editing.`;
+    els.confirmText.textContent = `You're about to ${submittedAt ? "resubmit" : "submit"} ${n} ${
+      n === 1 ? "photo" : "photos"
+    } for editing.`;
     if (typeof els.confirm.showModal === "function") {
       els.confirm.returnValue = "";
       els.confirm.showModal();
@@ -375,24 +395,20 @@
 
   async function submitSelection() {
     clearTimeout(saveTimer);
+    els.submit.dataset.busy = "1";
     els.submit.disabled = true;
     els.submit.textContent = "Submitting…";
     try {
       const state = await api("submit", { method: "POST", body: payload() });
       dirty = false;
-      applyState(state);
-      render();
+      applyStatus(state);
+      setSaveStatus("All changes saved");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      if (err.status === 409 && err.data && err.data.state) {
-        applyState(err.data.state);
-        render();
-      } else {
-        setSaveStatus(`Couldn't submit: ${err.message}`, true);
-      }
+      setSaveStatus(`Couldn't submit: ${err.message}`, true);
     } finally {
-      els.submit.textContent = "Submit selection";
-      els.submit.disabled = locked || selected.size === 0;
+      delete els.submit.dataset.busy;
+      renderStatus();
     }
   }
 
@@ -444,7 +460,6 @@
     lb.select.textContent = isSelected ? "Selected" : "Select";
     lb.select.classList.toggle("is-selected", isSelected);
     lb.select.setAttribute("aria-pressed", String(isSelected));
-    lb.select.disabled = locked;
   }
 
   els.lightbox.addEventListener("click", (e) => {
