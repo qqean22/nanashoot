@@ -33,6 +33,9 @@
   let status = "draft";
   let submittedAt = null;
   let filter = "all";
+  // Photos changed while a filter is active stay visible until the filter changes,
+  // so deselecting in "Selected" view doesn't make the photo vanish.
+  const pinned = new Set();
   let saveTimer = null;
   let saving = false;
   let dirty = false;
@@ -212,6 +215,7 @@
   }
 
   function matchesFilter(name) {
+    if (pinned.has(name)) return true;
     if (filter === "selected") return selected.has(name);
     if (filter === "notes") return Boolean((notes[name] || "").trim());
     return true;
@@ -325,7 +329,12 @@
 
   // ---------- Interactions ----------
 
+  function keepVisible(name) {
+    if (filter !== "all") pinned.add(name);
+  }
+
   function toggleSelected(name) {
+    keepVisible(name);
     if (selected.has(name)) selected.delete(name);
     else selected.add(name);
     render();
@@ -352,6 +361,7 @@
   els.grid.addEventListener("input", (e) => {
     if (!e.target.matches(".cs-note textarea")) return;
     const card = e.target.closest(".cs-card");
+    keepVisible(card.dataset.name);
     notes[card.dataset.name] = e.target.value;
     if (!e.target.value.trim()) delete notes[card.dataset.name];
     scheduleSave();
@@ -370,7 +380,37 @@
     const btn = e.target.closest("[data-filter]");
     if (!btn) return;
     filter = btn.dataset.filter;
+    pinned.clear();
     render();
+  });
+
+  // ---------- Thumbnail size ----------
+
+  const SIZE_KEY = "cs-thumb-size";
+  const sizeInput = $("cs-size");
+
+  function applySize(px) {
+    els.grid.style.setProperty("--cs-thumb", `${px}px`);
+  }
+
+  let storedSize = null;
+  try {
+    storedSize = Number(localStorage.getItem(SIZE_KEY));
+  } catch (e) {
+    /* storage unavailable (e.g. private mode) */
+  }
+  const defaultSize = window.matchMedia("(max-width: 768px)").matches ? 150 : 230;
+  sizeInput.value =
+    storedSize >= Number(sizeInput.min) && storedSize <= Number(sizeInput.max) ? storedSize : defaultSize;
+  applySize(sizeInput.value);
+
+  sizeInput.addEventListener("input", () => {
+    applySize(sizeInput.value);
+    try {
+      localStorage.setItem(SIZE_KEY, sizeInput.value);
+    } catch (e) {
+      /* ignore */
+    }
   });
 
   // ---------- Submit ----------

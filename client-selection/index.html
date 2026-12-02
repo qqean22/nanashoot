@@ -57,10 +57,16 @@
 
           <div class="gallery-toolbar">
             <span id="cs-count" class="gallery-count"></span>
-            <div class="gallery-actions cs-filters" role="group" aria-label="Filter photos">
-              <button type="button" class="gallery-action" data-filter="all" aria-pressed="true">All</button>
-              <button type="button" class="gallery-action" data-filter="selected" aria-pressed="false">Selected</button>
-              <button type="button" class="gallery-action" data-filter="notes" aria-pressed="false">With notes</button>
+            <div class="cs-toolbar-controls">
+              <div class="gallery-actions cs-filters" role="group" aria-label="Filter photos">
+                <button type="button" class="gallery-action" data-filter="all" aria-pressed="true">All</button>
+                <button type="button" class="gallery-action" data-filter="selected" aria-pressed="false">Selected</button>
+                <button type="button" class="gallery-action" data-filter="notes" aria-pressed="false">With notes</button>
+              </div>
+              <label class="cs-size" for="cs-size">
+                <span class="cs-size-label">Size</span>
+                <input type="range" id="cs-size" min="90" max="600" step="10" value="230" />
+              </label>
             </div>
           </div>
 

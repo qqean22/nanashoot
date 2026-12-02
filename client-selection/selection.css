@@ -170,9 +170,38 @@ html {
 
 /* Photo grid */
 .cs-grid {
+  --cs-thumb: 230px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--cs-thumb), 100%), 1fr));
   gap: 1.4rem 1rem;
+}
+
+/* Toolbar controls: filters + thumbnail size slider */
+.cs-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.75rem;
+}
+
+.cs-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.cs-size-label {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+
+.cs-size input[type="range"] {
+  width: 120px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
 .cs-card {
@@ -528,7 +557,7 @@ html {
 
 @media (max-width: 768px) {
   .cs-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --cs-thumb: 150px;
     gap: 1.1rem 0.7rem;
   }
 
