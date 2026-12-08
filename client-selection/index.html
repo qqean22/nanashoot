@@ -67,6 +67,12 @@
                 <span class="cs-size-label">Size</span>
                 <input type="range" id="cs-size" min="90" max="600" step="10" value="230" />
               </label>
+              <div class="gallery-actions" role="group" aria-label="Download photos">
+                <button type="button" id="cs-download-selected" class="gallery-action" disabled>
+                  Download selected
+                </button>
+                <button type="button" id="cs-download-all" class="gallery-action">Download all</button>
+              </div>
             </div>
           </div>
 
@@ -143,6 +149,7 @@
     <script>
       document.getElementById("year").textContent = new Date().getFullYear();
     </script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="/client-selection/selection.js"></script>
   </body>
 </html>

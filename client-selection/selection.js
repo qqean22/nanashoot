@@ -239,6 +239,7 @@
       btn.setAttribute("aria-pressed", String(btn.dataset.filter === filter));
     });
 
+    renderDownloads();
     renderLightbox();
   }
 
@@ -383,6 +384,99 @@
     pinned.clear();
     render();
   });
+
+  // ---------- Downloads ----------
+
+  // Large downloads are split into several zips so browsers (especially on
+  // phones) don't run out of memory building one huge file.
+  const ZIP_PART_BYTES = 200 * 1024 * 1024;
+  const FETCH_CONCURRENCY = 4;
+  const downloadSelected = $("cs-download-selected");
+  const downloadAll = $("cs-download-all");
+  let downloading = false;
+
+  function renderDownloads() {
+    if (downloading) return;
+    downloadSelected.textContent = "Download selected";
+    downloadAll.textContent = "Download all";
+    downloadSelected.disabled = selected.size === 0;
+    downloadAll.disabled = photos.length === 0;
+  }
+
+  function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function fetchPhoto(name) {
+    const res = await fetch(PHOTOS + encodeURIComponent(name), { credentials: "same-origin" });
+    if (!res.ok) throw new Error(res.status === 401 ? "your session expired, please reload" : `couldn't fetch ${name}`);
+    return res.blob();
+  }
+
+  async function downloadPhotos(names, zipName, button) {
+    if (!names.length || downloading) return;
+    downloading = true;
+    downloadSelected.disabled = true;
+    downloadAll.disabled = true;
+
+    try {
+      if (names.length === 1) {
+        button.textContent = "Preparing…";
+        saveBlob(await fetchPhoto(names[0]), names[0]);
+        return;
+      }
+      if (typeof JSZip === "undefined") throw new Error("the download tool didn't load, please reload");
+
+      let zip = new JSZip();
+      let zipBytes = 0;
+      let part = 0;
+      let done = 0;
+
+      const flush = async (isLast) => {
+        button.textContent = "Zipping…";
+        const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+        part++;
+        saveBlob(blob, isLast && part === 1 ? `${zipName}.zip` : `${zipName}-part-${part}.zip`);
+        zip = new JSZip();
+        zipBytes = 0;
+      };
+
+      for (let i = 0; i < names.length; i += FETCH_CONCURRENCY) {
+        const batch = names.slice(i, i + FETCH_CONCURRENCY);
+        const blobs = await Promise.all(batch.map(fetchPhoto));
+        blobs.forEach((blob, j) => {
+          zip.file(batch[j], blob);
+          zipBytes += blob.size;
+        });
+        done += batch.length;
+        button.textContent = `Preparing ${done}/${names.length}…`;
+        if (zipBytes >= ZIP_PART_BYTES && done < names.length) await flush(false);
+      }
+      await flush(true);
+    } catch (err) {
+      setSaveStatus(`Download failed: ${err.message}`, true);
+    } finally {
+      downloading = false;
+      renderDownloads();
+    }
+  }
+
+  downloadSelected.addEventListener("click", () => {
+    downloadPhotos(
+      photos.filter((name) => selected.has(name)),
+      "photo-selection",
+      downloadSelected
+    );
+  });
+
+  downloadAll.addEventListener("click", () => downloadPhotos(photos, "all-photos", downloadAll));
 
   // ---------- Thumbnail size ----------
 
